@@ -547,6 +547,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     emailService: emailService.service,
     siteImporter,
     tinybirdSync,
+    postScheduling,
     contentImport,
     updateCheck,
     signingKeys: signingKeys.service,
@@ -646,6 +647,10 @@ async function initBackgroundServices({ config }) {
     () => require('./server/services/signing-keys').default.extras.scheduleCheckJob(jobsService),
     () => require('./server/auth/better-auth/cleanup').scheduleClearExpiredJob(jobsService),
     () => require('./server/services/stripe/jobs').schedulePendingCheckoutsCleanupJob(jobsService),
+    // Re-arm the scheduler on a cron. Its queue is in memory and otherwise
+    // rebuilt only on boot, so a post whose arming is lost between boots stays
+    // status=scheduled and never publishes, without an error.
+    () => require('./server/services/post-scheduling/jobs').scheduleReschedulePostsJob(jobsService),
     () => require('./server/services/email-analytics/jobs').scheduleRecurringJobs(),
   ];
   for (const scheduleJob of jobsBeforeActivityPub) {

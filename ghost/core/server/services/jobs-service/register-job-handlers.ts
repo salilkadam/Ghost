@@ -9,6 +9,7 @@ import CleanTokensJob from '../members/jobs/clean-tokens-job';
 import CleanExpiredCompedJob from '../members/jobs/clean-expired-comped-job';
 import CleanGiftsJob from '../gifts/jobs/clean-gifts-job';
 import SendGiftRemindersJob from '../gifts/jobs/send-gift-reminders-job';
+import ReschedulePostsJob from '../post-scheduling/jobs/reschedule-posts-job';
 import CleanPendingCheckoutsJob from '../stripe/jobs/clean-pending-checkouts-job';
 import type { PendingCheckoutRepository } from '../stripe/pending-checkouts/repository';
 import type ExternalMediaInliner from '../media-inliner/external-media-inliner';
@@ -65,6 +66,9 @@ interface RegisterJobHandlersDependencies {
   tinybirdSync: {
     sync(): Promise<void>;
   };
+  postScheduling: {
+    rescheduleAll(): Promise<void>;
+  };
   contentImport: {
     handleJob(job: ContentCSVImportJob): Promise<void>;
   };
@@ -90,6 +94,7 @@ export default function registerJobHandlers({
   emailService,
   siteImporter,
   tinybirdSync,
+  postScheduling,
   contentImport,
   updateCheck,
   signingKeys,
@@ -124,6 +129,13 @@ export default function registerJobHandlers({
 
   jobsService.handle(SendGiftRemindersJob, async () => {
     await giftService.processReminders();
+  });
+
+  // The scheduling adapter holds its queue in memory and rebuilds it on boot
+  // only, so re-arm on a cron. Without this a post whose arming is lost between
+  // boots stays status=scheduled and never publishes, silently.
+  jobsService.handle(ReschedulePostsJob, async () => {
+    await postScheduling.rescheduleAll();
   });
 
   jobsService.handle(CleanPendingCheckoutsJob, async () => {
