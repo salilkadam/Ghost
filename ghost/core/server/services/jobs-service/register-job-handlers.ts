@@ -9,6 +9,7 @@ import CleanTokensJob from '../members/jobs/clean-tokens-job';
 import CleanExpiredCompedJob from '../members/jobs/clean-expired-comped-job';
 import CleanGiftsJob from '../gifts/jobs/clean-gifts-job';
 import SendGiftRemindersJob from '../gifts/jobs/send-gift-reminders-job';
+import ReschedulePostsJob from '../post-scheduling/jobs/reschedule-posts-job';
 import ExternalMediaInliner from '../media-inliner/external-media-inliner';
 import ExternalMediaInlinerJob from '../media-inliner/external-media-inliner-job';
 import ContentCSVImportJob from '../content-import/jobs/content-csv-import-job';
@@ -64,6 +65,9 @@ interface RegisterJobHandlersDependencies {
   tinybirdSync: {
     sync(): Promise<void>;
   };
+  postScheduling: {
+    rescheduleAll(): Promise<void>;
+  };
 }
 
 export default function registerJobHandlers({
@@ -80,6 +84,7 @@ export default function registerJobHandlers({
   emailService,
   siteImporter,
   tinybirdSync,
+  postScheduling,
 }: RegisterJobHandlersDependencies): void {
   // Each email analytics pipeline fetches on its own five-minute tick and the
   // wrapper skips a tick while its previous fetch is still running. The second
@@ -110,6 +115,13 @@ export default function registerJobHandlers({
 
   jobsService.handle(SendGiftRemindersJob, async () => {
     await giftService.processReminders();
+  });
+
+  // The scheduling adapter holds its queue in memory and rebuilds it on boot
+  // only, so re-arm on a cron. Without this a post whose arming is lost between
+  // boots stays status=scheduled and never publishes, silently.
+  jobsService.handle(ReschedulePostsJob, async () => {
+    await postScheduling.rescheduleAll();
   });
 
   jobsService.handle(ExternalMediaInlinerJob, async (job) => {

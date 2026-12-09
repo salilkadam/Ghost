@@ -488,6 +488,7 @@ async function initServices({ ghostServer, config, prometheusClient, jobsService
     emailService: emailService.service,
     siteImporter,
     tinybirdSync,
+    postScheduling,
   });
   await jobsService.start();
   debug('End: Register job handlers');
@@ -591,6 +592,17 @@ async function initBackgroundServices({ config }) {
   try {
     const signingKeys = require('./server/services/signing-keys').default;
     await signingKeys.extras.scheduleCheckJob(jobsService);
+  } catch (err) {
+    const logging = require('@tryghost/logging');
+    logging.error(err);
+  }
+
+  // Re-arm the scheduler on a cron. The adapter's queue is in memory and is
+  // otherwise rebuilt only on boot, so a post whose arming is lost between
+  // boots would stay status=scheduled and never publish, without an error.
+  try {
+    const postSchedulingJobs = require('./server/services/post-scheduling/jobs');
+    await postSchedulingJobs.scheduleReschedulePostsJob(jobsService);
   } catch (err) {
     const logging = require('@tryghost/logging');
     logging.error(err);
